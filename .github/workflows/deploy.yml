@@ -1,0 +1,31 @@
+
+name: Notes API CI CD
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install -r requirements.txt
+          python3 -m pip install pytest
+
+      - name: Run tests
+        run: pytest -v
+
+      - name: Build Docker image
+        run: docker build -t notes-api:latest .
+
+      - name: Deploy using Terraform
+        run: |
+          cd terraform
+          terraform init
+          terraform apply -auto-approve
