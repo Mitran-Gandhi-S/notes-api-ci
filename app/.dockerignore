@@ -1,7 +1,6 @@
-venv
-.git
-.github
-terraform
+.venv
 __pycache__
 .pytest_cache
+tests
 *.pyc
+.env

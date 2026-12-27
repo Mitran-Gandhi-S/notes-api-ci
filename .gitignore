@@ -1,4 +1,26 @@
+# Python
+.venv/
 venv/
-__pycache__/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
 .pytest_cache/
-*.pyc
+**/.pytest_cache/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+*.tfvars
+*.tfvars.json
+crash.log
+
+# Environment files
+.env
+.env.*
+
+# OS/editor
+.DS_Store
+.vscode/

@@ -1,31 +1,99 @@
-
-name: Notes API CI CD
+name: Notes API - Terraform CI/CD
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: notes-api-terraform-deployment
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    runs-on: self-hosted
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      TF_IN_AUTOMATION: "true"
 
     steps:
-      - name: Checkout code
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Install Python dependencies
-        run: |
-          python3 -m pip install -r requirements.txt
-          python3 -m pip install pytest
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Run tests
-        run: pytest -v
+      - name: Install Python dependencies
+        run: pip install -r app/requirements.txt
+
+      - name: Run API tests
+        run: python -m pytest app/tests -v
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=terraform fmt -check -recursive
+
+      - name: Azure login using OIDC
+        if: github.event_name == 'push'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to Azure Container Registry
+        if: github.event_name == 'push'
+        run: az acr login --name "$ACR_NAME"
 
       - name: Build Docker image
-        run: docker build -t notes-api:latest .
-
-      - name: Deploy using Terraform
+        if: github.event_name == 'push'
         run: |
-          cd terraform
-          terraform init
-          terraform apply -auto-approve
+          docker build --pull \
+            -t "$ACR_LOGIN_SERVER/notes-api:$GITHUB_SHA" \
+            ./app
+
+      - name: Push Docker image
+        if: github.event_name == 'push'
+        run: docker push "$ACR_LOGIN_SERVER/notes-api:$GITHUB_SHA"
+
+      - name: Terraform initialize
+        if: github.event_name == 'push'
+        run: terraform -chdir=terraform init -input=false
+
+      - name: Terraform plan
+        if: github.event_name == 'push'
+        run: |
+          terraform -chdir=terraform plan \
+            -input=false \
+            -out=tfplan \
+            -var="subscription_id=$AZURE_SUBSCRIPTION_ID" \
+            -var="deploy_container_app=true" \
+            -var="image_tag=$GITHUB_SHA"
+
+      - name: Terraform apply
+        if: github.event_name == 'push'
+        run: terraform -chdir=terraform apply -input=false -auto-approve tfplan
