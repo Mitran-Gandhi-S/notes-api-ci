@@ -113,7 +113,7 @@ resource "azurerm_federated_identity_credential" "github" {
   user_assigned_identity_id = azurerm_user_assigned_identity.github.id
 
   issuer   = "https://token.actions.githubusercontent.com"
-  subject  = "repo:Mitran-Gandhi-S/notes-api-ci:ref:refs/heads/main"
+  subject  = "repo:Mitran-Gandhi-S@262132265/notes-api-ci@1502200253:ref:refs/heads/main"
   audience = ["api://AzureADTokenExchange"]
 }
 
