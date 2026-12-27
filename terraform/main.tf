@@ -164,3 +164,55 @@ resource "azurerm_role_assignment" "current_user_tfstate" {
     ]
   }
 }
+
+# Deploy the Notes API container to Azure Container Apps
+resource "azurerm_container_app" "app" {
+  count = var.deploy_container_app ? 1 : 0
+
+  name                         = var.container_app_name
+  resource_group_name          = azurerm_resource_group.main.name
+  container_app_environment_id = azurerm_container_app_environment.env.id
+  revision_mode                = "Single"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.app.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.acr.login_server
+    identity = azurerm_user_assigned_identity.app.id
+  }
+
+  template {
+    min_replicas = 0
+    max_replicas = 1
+
+    container {
+      name   = "notes-api"
+      image  = "${azurerm_container_registry.acr.login_server}/notes-api:${var.image_tag}"
+      cpu    = 0.25
+      memory = "0.5Gi"
+    }
+  }
+
+  ingress {
+    external_enabled = true
+    target_port      = 5000
+    transport        = "auto"
+
+    traffic_weight {
+      percentage      = 100
+      latest_revision = true
+    }
+  }
+
+  depends_on = [
+    azurerm_role_assignment.acr_pull
+  ]
+
+  tags = {
+    project    = "notes-api"
+    managed_by = "terraform"
+  }
+}
